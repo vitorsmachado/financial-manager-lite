@@ -849,7 +849,7 @@ public class EntryService {
 
     private void applyBalanceChange(Account account, String type, BigDecimal amount) {
         if ("INCOME".equals(type) || "TRANSFER_IN".equals(type))  account.setBalance(account.getBalance().add(amount));
-        if ("EXPENSE".equals(type) || "TRANSFER_OUT".equals(type)) account.setBalance(account.getBalance().subtract(amount));
+        if ("EXPENSE".equals(type) || "TRANSFER_OUT".equals(type ) || "CARD_PAYMENT".equals(type)) account.setBalance(account.getBalance().subtract(amount));
     }
 
     private String reverseType(String type) {
