@@ -41,6 +41,7 @@ public class DemoDataInitializer implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         User user = userRepository.findByEmail(DEMO_EMAIL).orElseGet(this::createDemoData);
         addFeatureExamples(user);
+        addUpcomingExamples(user);
     }
 
     private User createDemoData() {
@@ -228,6 +229,36 @@ public class DemoDataInitializer implements ApplicationRunner {
                 .type("INCOME").category("Outros").personName("Cliente")
                 .totalInstallments(3).dayOfMonth(firstReceipt.getDayOfMonth())
                 .accountId(accountId).baseDate(firstReceipt).build());
+    }
+
+    /**
+     * Parcelas longas fora do cartão (a pagar e a receber), para o painel "Próximos 30 dias"
+     * ter esses itens por bastante tempo. Cada exemplo é criado uma vez, pela descrição.
+     */
+    private void addUpcomingExamples(User user) {
+        List<Account> accounts = accountRepository.findByUserAndActiveTrue(user);
+        if (accounts.isEmpty()) return;
+        Long accountId = accounts.get(0).getId();
+        LocalDate firstDue = LocalDate.now().plusDays(12);
+
+        String loan = "Empréstimo pessoal" + EXAMPLE_SUFFIX;
+        if (!entryRepository.existsByUserAndDescription(user, loan)) {
+            entryService.createInstallment(user, InstallmentEntryDTO.builder()
+                    .description(loan).amount(new BigDecimal("4800.00"))
+                    .type("EXPENSE").direction("PAYABLE").category("Outros")
+                    .totalInstallments(24).dayOfMonth(firstDue.getDayOfMonth())
+                    .accountId(accountId).baseDate(firstDue).build());
+        }
+
+        String lessons = "Aulas particulares" + EXAMPLE_SUFFIX;
+        if (!entryRepository.existsByUserAndDescription(user, lessons)) {
+            LocalDate firstReceipt = LocalDate.now().plusDays(4);
+            entryService.createInstallment(user, InstallmentEntryDTO.builder()
+                    .description(lessons).amount(new BigDecimal("2400.00"))
+                    .type("INCOME").category("Outros").personName("Marina")
+                    .totalInstallments(12).dayOfMonth(firstReceipt.getDayOfMonth())
+                    .accountId(accountId).baseDate(firstReceipt).build());
+        }
     }
 
     private void simpleExample(User user, String description, String amount, String type,

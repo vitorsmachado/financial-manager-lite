@@ -73,6 +73,54 @@
 
     <!-- ==================== ABA: LANÇAMENTOS ==================== -->
     <div th:if="${tab == 'lancamentos'}">
+        <!-- Próximos 30 dias: agendadas, faturas, parcelas fora do cartão, recorrentes e a receber -->
+        <div th:if="${upcoming != null and !upcoming.items.empty}" class="card border-0 shadow-sm mb-3">
+            <button type="button"
+                    class="card-header bg-white border-0 d-flex flex-wrap align-items-center gap-2 text-start w-100"
+                    data-bs-toggle="collapse" data-bs-target="#upcomingCollapse" aria-expanded="true">
+                <span class="fw-semibold">
+                    <i class="bi bi-calendar-event me-1"></i>
+                    Próximos <span th:text="${upcoming.days}"></span> dias
+                </span>
+                <span class="badge bg-light text-muted" th:text="${upcoming.items.size()} + ' item(ns)'"></span>
+                <span class="ms-auto small">
+                    <span class="text-success" th:text="${'+' + #numbers.formatCurrency(upcoming.income)}"></span>
+                    <span class="text-muted mx-1">·</span>
+                    <span class="text-danger" th:text="${'-' + #numbers.formatCurrency(upcoming.expense)}"></span>
+                    <span class="text-muted mx-1">=</span>
+                    <span class="fw-semibold"
+                          th:classappend="${upcoming.net.signum() >= 0} ? 'text-success' : 'text-danger'"
+                          th:text="${#numbers.formatCurrency(upcoming.net)}"></span>
+                </span>
+            </button>
+            <div class="collapse show" id="upcomingCollapse">
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <tbody>
+                            <tr th:each="u : ${upcoming.items}">
+                                <td class="text-muted small text-nowrap ps-3"
+                                    th:text="${#temporals.format(u.date,'dd/MM')}"></td>
+                                <td>
+                                    <a th:if="${u.link != null}" th:href="@{${u.link}}"
+                                       class="text-reset text-decoration-none" th:text="${u.description}"></a>
+                                    <span th:unless="${u.link != null}" th:text="${u.description}"></span>
+                                    <span th:if="${u.overdue}" class="badge bg-danger ms-1">Vencida</span>
+                                </td>
+                                <td>
+                                    <span class="badge"
+                                          th:classappend="${u.origin == 'Fatura'} ? 'bg-primary' : (${u.origin == 'Parcela'} ? 'bg-danger bg-opacity-75' : (${u.origin == 'A receber'} ? 'bg-success' : (${u.origin == 'Recorrente'} ? 'bg-secondary' : 'bg-info text-dark')))"
+                                          th:text="${u.origin}"></span>
+                                </td>
+                                <td class="text-end fw-semibold pe-3 text-nowrap"
+                                    th:classappend="${u.type == 'INCOME'} ? 'text-success' : 'text-danger'"
+                                    th:text="${(u.type == 'INCOME' ? '+' : '-') + #numbers.formatCurrency(u.amount)}"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
         <form method="get" th:action="@{/movimentacoes}" id="filterForm" class="mb-3">
             <input type="hidden" name="tab" value="lancamentos"/>
             <div class="row g-2 align-items-center">

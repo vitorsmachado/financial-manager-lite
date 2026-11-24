@@ -58,6 +58,111 @@ public class ProjectionService {
             int monthsBefore,
             int monthsAfter) {}
 
+    /** Item a vencer: origin é Agendada, Recorrente, Parcela, A receber ou Fatura. */
+    public record UpcomingItem(
+            LocalDate date, String description, String type, BigDecimal amount,
+            String origin, String link, boolean overdue) {}
+
+    public record Upcoming(List<UpcomingItem> items, int days) {
+        public BigDecimal income()  { return sum("INCOME"); }
+        public BigDecimal expense() { return sum("EXPENSE"); }
+        public BigDecimal net()     { return income().subtract(expense()); }
+        private BigDecimal sum(String type) {
+            return items.stream().filter(i -> type.equals(i.type()))
+                    .map(UpcomingItem::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
+    }
+
+    // ── Próximos dias ─────────────────────────────────────────────────────────
+
+    /**
+     * Tudo o que entra ou sai nos próximos {@code days} dias, item a item, mais o que venceu
+     * neste mês e segue em aberto. Parcelas e recorrentes de cartão entram só pela fatura.
+     */
+    public Upcoming upcoming(User user, int days) {
+        LocalDate today = LocalDate.now();
+        LocalDate end   = today.plusDays(days);
+        YearMonth current = YearMonth.now();
+        LocalDate monthStart = current.atDay(1);
+        int monthsAhead = (int) java.time.temporal.ChronoUnit.MONTHS.between(current, YearMonth.from(end)) + 1;
+        List<UpcomingItem> items = new ArrayList<>();
+
+        // Agendadas
+        for (Entry e : entryRepository.findPendingSimpleByUser(user)) {
+            LocalDate d = e.getEntryDate();
+            if (d == null || d.isAfter(end)) continue;
+            items.add(new UpcomingItem(d, e.getDescription(), e.getType(), e.getAmount(),
+                    "Agendada", null, d.isBefore(today)));
+        }
+
+        // Faturas (com recorrentes e parcelas do cartão)
+        List<CreditCard> cards = creditCardRepository.findByUserAndActiveTrue(user);
+        Map<Long, List<Entry>> cardEntries = entryRepository.findSimpleOnCardsByUser(user).stream()
+                .collect(java.util.stream.Collectors.groupingBy(e -> e.getCreditCard().getId()));
+        Map<Long, Map<YearMonth, BigDecimal>> bills = new HashMap<>();
+        for (CreditCard card : cards) {
+            bills.put(card.getId(), allocateCardBills(card, cardEntries.getOrDefault(card.getId(), List.of()), today));
+        }
+        List<Entry> recurring = entryRepository.findRecurringActiveByUser(user);
+        addRecurringToCardBills(recurring.stream().filter(e -> isCardRecurring(e, bills)).toList(),
+                bills, current, monthsAhead, today);
+
+        List<EntryInstallment> installments = installmentRepository.findUnconfirmedDueInRange(
+                user, monthStart.minusMonths(1), current.plusMonths(monthsAhead + 1).atEndOfMonth());
+        for (EntryInstallment inst : installments) {
+            Entry e = inst.getEntry();
+            if (e.getCreditCard() == null || !"PAYABLE".equals(e.getDirection())) continue;
+            Map<YearMonth, BigDecimal> cardBills = bills.get(e.getCreditCard().getId());
+            if (cardBills != null) {
+                cardBills.merge(billingMonthFor(e.getCreditCard(), inst.getDueDate()), inst.getAmount(), BigDecimal::add);
+            }
+        }
+
+        for (CreditCard card : cards) {
+            YearMonth currentClosing = card.closingMonthFor(today);
+            for (int i = 0; i <= monthsAhead; i++) {
+                YearMonth ym = current.plusMonths(i);
+                LocalDate due = ym.atDay(Math.min(card.getDueDay(), ym.lengthOfMonth()));
+                BigDecimal amount = bills.get(card.getId()).getOrDefault(ym, BigDecimal.ZERO);
+                if (due.isAfter(end) || amount.compareTo(BigDecimal.ZERO) <= 0) continue;
+                YearMonth closing = card.getDueDay() > card.getClosingDay() ? ym : ym.minusMonths(1);
+                long offset = java.time.temporal.ChronoUnit.MONTHS.between(currentClosing, closing);
+                items.add(new UpcomingItem(due, "Fatura " + card.getName(), "EXPENSE", amount, "Fatura",
+                        "/movimentacoes?tab=fatura&cardId=" + card.getId() + "&monthOffset=" + offset,
+                        due.isBefore(today)));
+            }
+        }
+
+        // Parcelas fora do cartão (a pagar e a receber)
+        for (EntryInstallment inst : installments) {
+            Entry e = inst.getEntry();
+            LocalDate d = inst.getDueDate();
+            if (d == null || d.isBefore(monthStart) || d.isAfter(end)) continue;
+            boolean receivable = "RECEIVABLE".equals(e.getDirection());
+            if (!receivable && e.getCreditCard() != null) continue;
+            String desc = e.getDescription() + " (" + inst.getInstallmentNumber() + "/" + e.getTotalInstallments() + ")";
+            items.add(receivable
+                    ? new UpcomingItem(d, desc, "INCOME", inst.getAmount(), "A receber", "/movimentacoes?tab=medevem", d.isBefore(today))
+                    : new UpcomingItem(d, desc, "EXPENSE", inst.getAmount(), "Parcela", "/movimentacoes?tab=parcelas", d.isBefore(today)));
+        }
+
+        // Recorrentes ainda não lançadas (as de cartão já estão na fatura)
+        for (Entry rec : recurring) {
+            if (isCardRecurring(rec, bills)) continue;
+            for (int i = 0; i <= monthsAhead; i++) {
+                YearMonth ym = current.plusMonths(i);
+                if (!entryService.appliesThisMonth(rec, ym) || ym.toString().equals(rec.getLastAppliedMonth())) continue;
+                LocalDate d = ym.atDay(Math.min(dayOf(rec), ym.lengthOfMonth()));
+                if (d.isBefore(today) || d.isAfter(end)) continue;
+                items.add(new UpcomingItem(d, rec.getDescription(), rec.getType(), rec.getAmount(),
+                        "Recorrente", "/movimentacoes?tab=recorrentes", false));
+            }
+        }
+
+        items.sort(Comparator.comparing(UpcomingItem::date).thenComparing(UpcomingItem::description));
+        return new Upcoming(items, days);
+    }
+
     // ── Main entry point ──────────────────────────────────────────────────────
 
     public ProjectionData compute(User user, String month, int monthsBefore, int monthsAfter) {

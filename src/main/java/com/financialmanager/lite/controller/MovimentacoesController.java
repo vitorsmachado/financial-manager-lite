@@ -8,6 +8,7 @@ import com.financialmanager.lite.service.AccountService;
 import com.financialmanager.lite.service.CreditCardService;
 import com.financialmanager.lite.service.EntryService;
 import com.financialmanager.lite.service.InterestProjectionService;
+import com.financialmanager.lite.service.ProjectionService;
 import com.financialmanager.lite.service.UserCategoryService;
 import com.financialmanager.lite.service.UserService;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,7 @@ public class MovimentacoesController {
     private final UserCategoryService categoryService;
     private final UserService userService;
     private final InterestProjectionService interestProjectionService;
+    private final ProjectionService projectionService;
 
     private static final List<String> VALID_TABS = List.of("lancamentos", "recorrentes", "parcelas", "fatura", "medevem");
 
@@ -78,6 +80,7 @@ public class MovimentacoesController {
     private void loadLancamentos(User user, String filter, int page, Model model) {
         var entries = resolveFilter(user, filter, page);
         model.addAttribute("lancamentos", entries);
+        if (page == 0) model.addAttribute("upcoming", projectionService.upcoming(user, 30));
     }
 
     private void loadRecorrentes(User user, Model model) {

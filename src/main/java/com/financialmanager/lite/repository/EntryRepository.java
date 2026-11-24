@@ -19,6 +19,8 @@ public interface EntryRepository extends JpaRepository<Entry, Long> {
 
     boolean existsByUserAndDescriptionEndingWith(User user, String suffix);
 
+    boolean existsByUserAndDescription(User user, String description);
+
     Optional<Entry> findByIdAndUser(Long id, User user);
 
     // ── SIMPLE (lançamentos) ──────────────────────────────────────────────
