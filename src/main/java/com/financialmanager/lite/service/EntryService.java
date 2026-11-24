@@ -284,7 +284,7 @@ public class EntryService {
         CreditCard card = dto.getCreditCardId() != null
                 ? creditCardRepository.findByIdAndUser(dto.getCreditCardId(), user).orElse(null) : null;
 
-        return entryRepository.save(Entry.builder()
+        Entry rec = entryRepository.save(Entry.builder()
                 .user(user)
                 .mode("RECURRING")
                 .description(dto.getDescription())
@@ -300,87 +300,38 @@ public class EntryService {
                 .creditCard(card)
                 .autoApply(dto.isAutoApply())
                 .build());
+
+        // Automática: a ocorrência deste mês já entra em Lançamentos (agendada se o dia ainda não chegou)
+        YearMonth current = YearMonth.now();
+        if (Boolean.TRUE.equals(rec.getAutoApply()) && appliesThisMonth(rec, current)) {
+            launchRecurring(rec, user, configuredDate(rec, current));
+        }
+        return rec;
     }
 
     @Transactional
     public int applyRecurringMonth(User user, List<Long> ids) {
         YearMonth current = YearMonth.now();
-        String monthKey = current.toString();
-
         List<Entry> toApply = entryRepository.findRecurringActiveByUser(user).stream()
                 .filter(e -> appliesThisMonth(e, current))
-                .filter(e -> !monthKey.equals(e.getLastAppliedMonth()))
+                .filter(e -> !isAppliedIn(e, current))
                 .filter(e -> ids.contains(e.getId()))
                 .toList();
-
-        for (Entry rec : toApply) {
-            if (rec.getCreditCard() != null && "EXPENSE".equals(rec.getType())) {
-                CreditCard card = rec.getCreditCard();
-                card.setUsedAmount(card.getUsedAmount().add(rec.getAmount()));
-                creditCardRepository.save(card);
-            } else if (rec.getAccount() != null) {
-                Account account = rec.getAccount();
-                applyBalanceChange(account, rec.getType(), rec.getAmount());
-                accountRepository.save(account);
-            }
-
-            int day = Math.min(rec.getDayOfMonth() != null ? rec.getDayOfMonth() : 1, current.lengthOfMonth());
-            entryRepository.save(Entry.builder()
-                    .user(user).mode("SIMPLE")
-                    .description(rec.getDescription()).amount(rec.getAmount())
-                    .type(rec.getType()).category(rec.getCategory())
-                    .direction(rec.getDirection()).personName(rec.getPersonName())
-                    .entryDate(LocalDate.of(current.getYear(), current.getMonth(), day))
-                    .account(rec.getAccount()).creditCard(rec.getCreditCard())
-                    .build());
-            if ("EXPENSE".equals(rec.getType())) {
-                budgetService.adjustSpent(user, rec.getCategory(), monthKey, rec.getAmount());
-            }
-
-            rec.setLastAppliedMonth(monthKey);
-            entryRepository.save(rec);
-        }
+        toApply.forEach(rec -> launchRecurring(rec, user, configuredDate(rec, current)));
         return toApply.size();
     }
 
+    /** @return false se a recorrência já foi lançada neste mês (nada é feito). */
     @Transactional
-    public void applySingleRecurring(Long id, User user, String customDate) {
-        entryRepository.findRecurringByIdAndUser(id, user).ifPresent(rec -> {
-            YearMonth current = YearMonth.now();
-            String monthKey = current.toString();
-            if (monthKey.equals(rec.getLastAppliedMonth())) return;
+    public boolean applySingleRecurring(Long id, User user, String customDate) {
+        Entry rec = entryRepository.findRecurringByIdAndUser(id, user).orElse(null);
+        YearMonth current = YearMonth.now();
+        if (rec == null || isAppliedIn(rec, current)) return false;
 
-            LocalDate date;
-            if (customDate != null && !customDate.isBlank()) {
-                date = LocalDate.parse(customDate);
-            } else {
-                int day = Math.min(rec.getDayOfMonth() != null ? rec.getDayOfMonth() : 1, current.lengthOfMonth());
-                date = LocalDate.of(current.getYear(), current.getMonth(), day);
-            }
-
-            if (rec.getCreditCard() != null && "EXPENSE".equals(rec.getType())) {
-                rec.getCreditCard().setUsedAmount(rec.getCreditCard().getUsedAmount().add(rec.getAmount()));
-                creditCardRepository.save(rec.getCreditCard());
-            } else if (rec.getAccount() != null) {
-                applyBalanceChange(rec.getAccount(), rec.getType(), rec.getAmount());
-                accountRepository.save(rec.getAccount());
-            }
-
-            entryRepository.save(Entry.builder()
-                    .user(user).mode("SIMPLE")
-                    .description(rec.getDescription()).amount(rec.getAmount())
-                    .type(rec.getType()).category(rec.getCategory())
-                    .direction(rec.getDirection()).personName(rec.getPersonName())
-                    .entryDate(date)
-                    .account(rec.getAccount()).creditCard(rec.getCreditCard())
-                    .build());
-            if ("EXPENSE".equals(rec.getType())) {
-                budgetService.adjustSpent(user, rec.getCategory(), YearMonth.from(date).toString(), rec.getAmount());
-            }
-
-            rec.setLastAppliedMonth(monthKey);
-            entryRepository.save(rec);
-        });
+        LocalDate date = (customDate != null && !customDate.isBlank())
+                ? LocalDate.parse(customDate) : configuredDate(rec, current);
+        launchRecurring(rec, user, date);
+        return true;
     }
 
     @Transactional
@@ -412,43 +363,42 @@ public class EntryService {
     @Transactional
     public int applyDueRecurringEntries() {
         YearMonth current = YearMonth.now();
-        String monthKey = current.toString();
         int today = LocalDate.now().getDayOfMonth();
-
-        List<Entry> candidates = entryRepository.findAllAutoApplyRecurring();
         int count = 0;
-        for (Entry rec : candidates) {
-            if (!appliesThisMonth(rec, current)) continue;
-            if (monthKey.equals(rec.getLastAppliedMonth())) continue;
+        for (Entry rec : entryRepository.findAllAutoApplyRecurring()) {
+            if (!appliesThisMonth(rec, current) || isAppliedIn(rec, current)) continue;
             int dom = rec.getDayOfMonth() != null ? rec.getDayOfMonth() : 1;
             if (today < dom) continue;
-
-            if (rec.getCreditCard() != null && "EXPENSE".equals(rec.getType())) {
-                rec.getCreditCard().setUsedAmount(rec.getCreditCard().getUsedAmount().add(rec.getAmount()));
-                creditCardRepository.save(rec.getCreditCard());
-            } else if (rec.getAccount() != null) {
-                applyBalanceChange(rec.getAccount(), rec.getType(), rec.getAmount());
-                accountRepository.save(rec.getAccount());
-            }
-
-            int day = Math.min(dom, current.lengthOfMonth());
-            entryRepository.save(Entry.builder()
-                    .user(rec.getUser()).mode("SIMPLE")
-                    .description(rec.getDescription()).amount(rec.getAmount())
-                    .type(rec.getType()).category(rec.getCategory())
-                    .direction(rec.getDirection()).personName(rec.getPersonName())
-                    .entryDate(LocalDate.of(current.getYear(), current.getMonth(), day))
-                    .account(rec.getAccount()).creditCard(rec.getCreditCard())
-                    .build());
-            if ("EXPENSE".equals(rec.getType())) {
-                budgetService.adjustSpent(rec.getUser(), rec.getCategory(), monthKey, rec.getAmount());
-            }
-
-            rec.setLastAppliedMonth(monthKey);
-            entryRepository.save(rec);
+            launchRecurring(rec, rec.getUser(), configuredDate(rec, current));
             count++;
         }
         return count;
+    }
+
+    public boolean isAppliedIn(Entry rec, YearMonth month) {
+        return month.toString().equals(rec.getLastAppliedMonth());
+    }
+
+    private LocalDate configuredDate(Entry rec, YearMonth month) {
+        int day = rec.getDayOfMonth() != null ? rec.getDayOfMonth() : 1;
+        return month.atDay(Math.min(day, month.lengthOfMonth()));
+    }
+
+    /** Gera a movimentação do mês pelo mesmo caminho de um lançamento comum (saldo, fatura, agendamento, orçamento). */
+    private void launchRecurring(Entry rec, User user, LocalDate date) {
+        createSimple(user, SimpleEntryDTO.builder()
+                .description(rec.getDescription())
+                .amount(rec.getAmount())
+                .type(rec.getType())
+                .category(rec.getCategory())
+                .entryDate(date)
+                .accountId(rec.getCreditCard() == null && rec.getAccount() != null ? rec.getAccount().getId() : null)
+                .creditCardId(rec.getCreditCard() != null ? rec.getCreditCard().getId() : null)
+                .direction(rec.getDirection())
+                .personName(rec.getPersonName())
+                .build());
+        rec.setLastAppliedMonth(YearMonth.now().toString());
+        entryRepository.save(rec);
     }
 
     // ── INSTALLMENT ───────────────────────────────────────────────────────

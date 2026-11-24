@@ -68,8 +68,11 @@ public class RecurringTransactionWebController {
                               @AuthenticationPrincipal UserDetails principal,
                               RedirectAttributes ra) {
         var user = userService.findByEmail(principal.getUsername());
-        entryService.applySingleRecurring(id, user, customDate);
-        ra.addFlashAttribute("success", "Recorrência lançada!");
+        if (entryService.applySingleRecurring(id, user, customDate)) {
+            ra.addFlashAttribute("success", "Recorrência lançada! Ela já aparece em Lançamentos.");
+        } else {
+            ra.addFlashAttribute("error", "Esta recorrência já foi lançada neste mês.");
+        }
         return "redirect:/movimentacoes?tab=recorrentes";
     }
 

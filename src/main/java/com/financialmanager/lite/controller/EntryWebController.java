@@ -55,7 +55,9 @@ public class EntryWebController {
                             .autoApply(form.isAutoApply())
                             .build());
                 }
-                ra.addFlashAttribute("success", "Recorrência cadastrada!");
+                ra.addFlashAttribute("success", form.isAutoApply()
+                        ? "Recorrência cadastrada! Ela entra em Lançamentos automaticamente."
+                        : "Recorrência cadastrada! Use ▶ para lançá-la no mês.");
                 yield "redirect:/movimentacoes?tab=recorrentes";
             }
             case "INSTALLMENT" -> {

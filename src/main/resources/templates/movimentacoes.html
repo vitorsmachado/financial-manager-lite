@@ -202,7 +202,13 @@
                                 th:text="${'+' + #numbers.formatCurrency(e.amount)}"></td>
                             <td>
                                 <div class="d-flex gap-1 justify-content-end">
-                                    <button type="button" class="btn btn-outline-success btn-sm"
+                                    <span th:if="${e.lastAppliedMonth == currentMonth.toString()}"
+                                          class="badge bg-success bg-opacity-10 text-success align-self-center"
+                                          title="Já lançada neste mês — veja em Lançamentos">
+                                        <i class="bi bi-check2"></i> Lançada
+                                    </span>
+                                    <button th:unless="${e.lastAppliedMonth == currentMonth.toString()}"
+                                            type="button" class="btn btn-outline-success btn-sm"
                                             th:data-id="${e.id}" th:data-desc="${e.description}"
                                             th:data-dir="${e.direction}"
                                             onclick="uOpenApplySingle(this.dataset.id, this.dataset.desc, this.dataset.dir)"
@@ -266,7 +272,13 @@
                                 th:text="${'-' + #numbers.formatCurrency(e.amount)}"></td>
                             <td>
                                 <div class="d-flex gap-1 justify-content-end">
-                                    <button type="button" class="btn btn-outline-success btn-sm"
+                                    <span th:if="${e.lastAppliedMonth == currentMonth.toString()}"
+                                          class="badge bg-success bg-opacity-10 text-success align-self-center"
+                                          title="Já lançada neste mês — veja em Lançamentos">
+                                        <i class="bi bi-check2"></i> Lançada
+                                    </span>
+                                    <button th:unless="${e.lastAppliedMonth == currentMonth.toString()}"
+                                            type="button" class="btn btn-outline-success btn-sm"
                                             th:data-id="${e.id}" th:data-desc="${e.description}"
                                             th:data-dir="${e.direction}"
                                             onclick="uOpenApplySingle(this.dataset.id, this.dataset.desc, this.dataset.dir)"
