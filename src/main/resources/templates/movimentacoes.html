@@ -2987,9 +2987,9 @@
         document.getElementById('editForm').action = '/entries/' + row.dataset.id + '/edit';
         document.getElementById('editDescription').value = row.dataset.description;
         document.getElementById('editAmount').value = row.dataset.amount;
-        document.getElementById('editCategory').value = row.dataset.category;
+        document.getElementById('editCategory').value = row.dataset.category || '';
         document.getElementById('editDate').value = row.dataset.entryDate;
-        document.getElementById('editNotes').value = row.dataset.notes;
+        document.getElementById('editNotes').value = row.dataset.notes || '';
         document.getElementById('editType').value = type;
 
         const accountId = row.dataset.accountId;
