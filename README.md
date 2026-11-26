@@ -12,13 +12,14 @@ Login with the demo account: `demo@demo.com` / `demo123`
 
 ## Features
 
-- **Dashboard** — monthly income vs. expenses summary and upcoming payments
+- **Dashboard** — monthly income vs. expenses, payables and receivables, viewable as a snapshot of any date
+- **Entries (Movimentações)** — simple, installment and recurring (monthly/annual) entries in a single flow, with a "next 30 days" panel
+- **Scheduled entries** — future-dated entries only affect the account balance when their date arrives
 - **Bank accounts** — track balances across multiple accounts
-- **Credit cards** — invoice tracking, installment plans with remaining totals and available limit
-- **Transactions** — simple, recurring (monthly/annual), and installment entries
+- **Credit cards** — invoices projected in the month they are due, installment plans, recurring card charges and available limit
+- **Payables and receivables** — debts and amounts owed to you, with installment schedules
 - **Budgets** — spending limits per category with real-time usage tracking
 - **Spending projections** — cash flow simulation for future months
-- **Debt management** — payables and receivables with installment schedules
 
 ## Tech Stack
 
@@ -28,15 +29,20 @@ Login with the demo account: `demo@demo.com` / `demo123`
 | Security | Spring Security (form login, remember-me) |
 | Persistence | Spring Data JPA, PostgreSQL 16, Flyway |
 | Frontend | Thymeleaf, HTML/CSS/JS |
+| Tests | JUnit 5, Spring Boot Test, H2 |
 | Infra | Docker, Docker Compose |
 | Deploy | Railway |
+
+## Documentation
+
+- [Data model](docs/modelagem.md) — conceptual, logical and physical models (Mermaid diagrams), in Portuguese
 
 ## Running locally
 
 **Prerequisites:** Docker and Docker Compose installed.
 
 ```bash
-git clone https://github.com/BotRajj/financial-manager-lite.git
+git clone https://github.com/vitorsmachado/financial-manager-lite.git
 cd financial-manager-lite
 docker-compose up --build
 ```
