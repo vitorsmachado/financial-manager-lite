@@ -11,3 +11,6 @@ cp.txt
 data/
 .env
 run.ps1
+
+# Obsidian
+docs/mapa/.obsidian/
